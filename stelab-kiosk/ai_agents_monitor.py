@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Publish live Antigravity + ChatGPT (Codex) + AI_HANDOFF.md status to Home Assistant."""
 
+import glob
 import json
 import os
 import re
 import sqlite3
+import subprocess
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -190,11 +192,136 @@ def read_handoff() -> dict:
     return res
 
 
+def read_codex_limits() -> dict:
+    """Read latest Codex 5h (primary) and weekly (secondary) rate limits from newest rollout jsonl."""
+    res = {}
+    try:
+        files = sorted(
+            glob.glob("/config/chatgpt/home/.codex/sessions/*/*/*/*.jsonl"),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        if not files:
+            return res
+        p = Path(files[0])
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - 262144))
+            tail = f.read().decode("utf-8", "ignore")
+        last_rl = None
+        for ln in tail.splitlines():
+            if "rate_limits" in ln:
+                try:
+                    obj = json.loads(ln)
+                    rl = obj.get("payload", {}).get("rate_limits") or obj.get("rate_limits")
+                    if rl and (rl.get("primary") or rl.get("secondary")):
+                        last_rl = rl
+                except Exception:
+                    pass
+        if not last_rl:
+            return res
+        for key, out_key in (("primary", "five_hour"), ("secondary", "weekly")):
+            blk = last_rl.get(key)
+            if isinstance(blk, dict) and blk.get("used_percent") is not None:
+                used = float(blk["used_percent"])
+                rem = max(0.0, min(100.0, round(100.0 - used, 1)))
+                r_ts = blk.get("resets_at")
+                r_str = ""
+                if r_ts:
+                    r_dt = datetime.fromtimestamp(float(r_ts)).astimezone()
+                    r_str = r_dt.strftime("%d.%m. %H:%M") if key == "secondary" else r_dt.strftime("%H:%M")
+                res[out_key] = {
+                    "remaining_percent": rem,
+                    "used_percent": round(used, 1),
+                    "resets_at": r_str,
+                }
+        res["plan"] = last_rl.get("plan_type") or ""
+    except Exception:
+        pass
+    return res
+
+
+_AGY_LIMITS_CACHE: dict = {"ts": 0.0, "data": {}}
+
+
+def read_agy_limits() -> dict:
+    """Read Antigravity 5h & weekly remaining quotas via `agy usage --json` (cached 5 min)."""
+    now = time.time()
+    if now - _AGY_LIMITS_CACHE["ts"] < 300 and _AGY_LIMITS_CACHE["data"]:
+        return _AGY_LIMITS_CACHE["data"]
+    agy_bin = "/config/chatgpt/home/.local/bin/agy"
+    if not Path(agy_bin).exists():
+        return _AGY_LIMITS_CACHE["data"]
+    try:
+        env = dict(os.environ)
+        env["HOME"] = "/config/chatgpt/home"
+        cmd = ["su", "-s", "/bin/sh", "stelab-ai", "-c", f"{agy_bin} usage --json"] if os.geteuid() == 0 else [agy_bin, "usage", "--json"]
+        out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=15, env=env).decode("utf-8", "ignore")
+        idx = out.find("{")
+        if idx < 0:
+            return _AGY_LIMITS_CACHE["data"]
+        data = json.loads(out[idx:])
+        groups = data.get("command", {}).get("data", {}).get("groups", [])
+        res = {}
+        id_map = {
+            "gemini-5h": ("gemini_5h", False),
+            "gemini-weekly": ("gemini_weekly", True),
+            "3p-5h": ("claude_5h", False),
+            "3p-weekly": ("claude_weekly", True),
+        }
+        for g in groups:
+            for b in g.get("buckets", []):
+                bid = b.get("id")
+                if bid not in id_map:
+                    continue
+                out_key, is_weekly = id_map[bid]
+                frac = b.get("remaining_fraction")
+                if frac is None:
+                    continue
+                rem = max(0.0, min(100.0, round(float(frac) * 100.0, 1)))
+                rt = b.get("reset_time") or ""
+                r_str = ""
+                if rt and not rt.startswith("1970-"):
+                    try:
+                        dt = datetime.fromisoformat(rt.replace("Z", "+00:00")).astimezone()
+                        r_str = dt.strftime("%d.%m. %H:%M") if is_weekly else dt.strftime("%H:%M")
+                    except Exception:
+                        pass
+                res[out_key] = {"remaining_percent": rem, "resets_at": r_str}
+        if res:
+            _AGY_LIMITS_CACHE["ts"] = now
+            _AGY_LIMITS_CACHE["data"] = res
+    except Exception:
+        pass
+    return _AGY_LIMITS_CACHE["data"]
+
+
+def trim_active(items: list[dict], keep_idle: int = 2) -> list[dict]:
+    active = [a for a in items if a["status"] in ("waiting", "running")]
+    idle = [a for a in items if a["status"] not in ("waiting", "running")]
+    return active + idle[:keep_idle]
+
+
 def publish_once() -> dict:
-    agents = read_antigravity() + read_codex()
+    agy_items = trim_active(read_antigravity(), 2)
+    codex_items = trim_active(read_codex(), 2)
+    agents = agy_items + codex_items
     handoff = read_handoff()
+    codex_limits = read_codex_limits()
+    agy_limits = read_agy_limits()
     waiting = [a for a in agents if a["status"] == "waiting"]
     running = [a for a in agents if a["status"] == "running"]
+
+    def agent_state(items: list[dict]) -> str:
+        if any(a["status"] == "waiting" for a in items):
+            return "waiting"
+        if any(a["status"] == "running" for a in items):
+            return "running"
+        return "idle"
+
+    agy_state = agent_state(agy_items)
+    codex_state = agent_state(codex_items)
+    waiting_keys = [f"{a['agent']}:{a['id']}" for a in waiting]
 
     if waiting:
         state = f"Čeká na potvrzení ({len(waiting)})"
@@ -208,10 +335,16 @@ def publish_once() -> dict:
         "attributes": {
             "friendly_name": "STELAB AI Agenti",
             "icon": "mdi:robot-outline",
+            "antigravity_state": agy_state,
+            "codex_state": codex_state,
             "running_count": len(running),
             "waiting_count": len(waiting),
+            "waiting_keys": waiting_keys,
             "waiting_summary": "; ".join(f"{a['agent']}: {a['title']}" for a in waiting)[:250],
-            "agents": agents[:12],
+            "agents": agents[:8],
+            "codex_limits": codex_limits,
+            "agy_limits": agy_limits,
+            "handoff_latest": handoff["tasks"][0] if handoff["tasks"] else "",
             "handoff_tasks": handoff["tasks"][:8],
             "handoff_locks": handoff["locks"][:5],
             "handoff_questions": handoff["questions"][:5],

@@ -1,3 +1,9 @@
+# 1.0.3
+
+- Add optional headless Codex CLI autostart (`/config/scripts/start-codex.sh`) alongside Antigravity (`start-agy.sh`), saving ~2.2 GB RAM compared to the Electron desktop app.
+- Update `ai_agents_monitor.py` with live 5h and weekly quota tracking for both ChatGPT (Codex) and Antigravity (`agy usage --json`), plus separate per-agent states (`antigravity_state`, `codex_state`, `waiting_keys`).
+- Include `openssh-client` in the container image for local HAOS maintenance workflows.
+
 # 1.0.2
 
 - Give the optional Antigravity autostart a pseudoterminal and request resuming the last conversation.

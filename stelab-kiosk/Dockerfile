@@ -6,11 +6,11 @@ COPY tty0_override.c /tmp/tty0_override.c
 RUN gcc -Wall -shared -fPIC -o /tmp/tty0_override.so /tmp/tty0_override.c -ldl
 
 FROM ${BUILD_FROM}
-ARG BUILD_VERSION=1.0.2
+ARG BUILD_VERSION=1.0.3
 ENV ADDON_VERSION=${BUILD_VERSION} DISPLAY=:0 \
     S6_SERVICES_GRACETIME=25000 S6_KILL_GRACETIME=15000
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    bash jq curl ca-certificates util-linux bsdextrautils procps iproute2 patch scrot \
+    bash jq curl ca-certificates openssh-client util-linux bsdextrautils procps iproute2 patch scrot \
     xserver-xorg-core xserver-xorg-input-libinput libinput-tools udev evtest libxss1 \
     libgl1-mesa-dri libegl-mesa0 libgles2 libgl1 libdrm2 mesa-utils \
     xdotool wmctrl x11-utils xinput x11-xserver-utils x11-xkb-utils libxkbcommon0 \

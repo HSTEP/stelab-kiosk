@@ -811,6 +811,11 @@ if [ "$DEBUG_MODE" != true ]; then
         bashio::log.info "Launching Antigravity autostart (PID=$!)"
     fi
 
+    if [ -x /config/scripts/start-codex.sh ]; then
+        /config/scripts/start-codex.sh &
+        bashio::log.info "Launching Codex CLI autostart (PID=$!)"
+    fi
+
     BROWSER_STARTED=true
     /usr/local/bin/stelab-browser &
     bashio::log.info "Launching $BROWSER browser(PID=$!): $HA_URL/$HA_DASHBOARD"
