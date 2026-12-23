@@ -1,5 +1,11 @@
 ---
 configuration:
+  virtualization_device:
+    name: "Virtualization device"
+    description: "Optional. Select only /dev/kvm. The chosen device becomes accessible to kiosk processes. Leave empty for normal use."
+  agy_guest:
+    name: "Custom Agy guest"
+    description: "Requires a locally provisioned guest and /dev/kvm. A guest failure will never start a second Agy instance."
   chatgpt_install:
     name: "Install ChatGPT"
     description: "Optionally download the official application (about 535 MB; over 1.7 GB installed). Internet access is needed for installation."

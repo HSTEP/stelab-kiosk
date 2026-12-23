@@ -1,3 +1,8 @@
+# 1.0.4-rc.1
+
+- Add optional hardware virtualization for locally provisioned Agy sessions. No extra device is requested by default.
+- Display guest status and quotas from a local snapshot. Mark stale data unavailable. Keep native Agy startup and monitoring as the default.
+
 # 1.0.3
 
 - Add optional headless Codex CLI autostart (`/config/scripts/start-codex.sh`) alongside Antigravity (`start-agy.sh`), saving ~2.2 GB RAM compared to the Electron desktop app.

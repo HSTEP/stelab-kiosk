@@ -32,3 +32,26 @@ The app requires direct hardware access, host networking and `SYS_ADMIN`; review
 - Report reproducible problems and hardware details through GitHub Issues; general experiences are welcome in GitHub Discussions.
 
 Hardware support and CPU/RAM use vary by display, dashboard, drivers and running applications. See the root README for measured examples and the current tested scope.
+
+## Optional Agy guest integration (experimental)
+
+Normal installations leave **Virtualization device** empty and **Custom Agy guest** off.
+This release does not install a guest, import credentials or migrate an existing profile.
+Select only `/dev/kvm` on a supported host. The selected device is accessible to
+kiosk processes, even if guest startup is off. Clear the selection and restart
+to remove access. The Home Assistant selector may also list unrelated devices.
+
+For a locally provisioned guest, install a trusted user-owned runner at
+`~/.local/share/stelab-agy/run.sh` under the kiosk's `stelab-ai` account.
+It must accept `start` (foreground) and `stop` (graceful shutdown). Enable the guest
+only after validating the device, profile backup, runner and shared folders locally.
+Guest mode replaces native Agy startup and leaves Codex unchanged. Missing prerequisites
+or failed guest startup never start a second Agy instance.
+
+Expose only the status exchange directory to the guest monitor. Use
+`python3 ai_agents_monitor.py --export-agy /path/to/exchange/status.json` in the
+guest with `STELAB_AGY_GUEST=1`. Its status file must appear on the kiosk under
+`~/.local/share/stelab-agy/exchange/status.json`. Conversation titles, states and
+quota summaries are visible to the HA monitor. Missing, invalid or over-60-second-old
+snapshots report unavailable. Keep the profile and SQLite databases on a private disk.
+To roll back, stop the guest, preserve new work, turn off both options and restart.

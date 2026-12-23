@@ -256,7 +256,7 @@ def read_agy_limits() -> dict:
         env = dict(os.environ)
         env["HOME"] = "/config/chatgpt/home"
         cmd = ["su", "-s", "/bin/sh", "stelab-ai", "-c", f"{agy_bin} usage --json"] if os.geteuid() == 0 else [agy_bin, "usage", "--json"]
-        out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=15, env=env).decode("utf-8", "ignore")
+        out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=40 if os.getenv("STELAB_AGY_GUEST") else 15, env=env).decode("utf-8", "ignore")
         idx = out.find("{")
         if idx < 0:
             return _AGY_LIMITS_CACHE["data"]
@@ -303,12 +303,19 @@ def trim_active(items: list[dict], keep_idle: int = 2) -> list[dict]:
 
 
 def publish_once() -> dict:
-    agy_items = trim_active(read_antigravity(), 2)
+    snapshot = os.getenv("STELAB_AGY_STATUS")
+    available = True
+    if snapshot:
+        from agy_status import read_status
+        rows, agy_limits, available = read_status(snapshot)
+        agy_items = trim_active(rows, 2)
+    else:
+        agy_items = trim_active(read_antigravity(), 2)
+        agy_limits = read_agy_limits()
     codex_items = trim_active(read_codex(), 2)
     agents = agy_items + codex_items
     handoff = read_handoff()
     codex_limits = read_codex_limits()
-    agy_limits = read_agy_limits()
     waiting = [a for a in agents if a["status"] == "waiting"]
     running = [a for a in agents if a["status"] == "running"]
 
@@ -319,7 +326,7 @@ def publish_once() -> dict:
             return "running"
         return "idle"
 
-    agy_state = agent_state(agy_items)
+    agy_state = agent_state(agy_items) if available else "unavailable"
     codex_state = agent_state(codex_items)
     waiting_keys = [f"{a['agent']}:{a['id']}" for a in waiting]
 
@@ -328,7 +335,7 @@ def publish_once() -> dict:
     elif running:
         state = f"Pracuje ({len(running)})"
     else:
-        state = "Klid"
+        state = "Klid" if available else "Agy nedostupná"
 
     payload = {
         "state": state,
@@ -365,7 +372,16 @@ def publish_once() -> dict:
 
 if __name__ == "__main__":
     import sys
-    if "--once" in sys.argv:
+    if len(sys.argv) == 3 and sys.argv[1] == "--export-agy":
+        from agy_status import write_status
+        while True:
+            if AGY_DB.is_file():
+                limits = read_agy_limits()
+                if time.time() - _AGY_LIMITS_CACHE["ts"] > 600:
+                    limits = {}
+                write_status(sys.argv[2], read_antigravity(), limits)
+            time.sleep(15)
+    elif "--once" in sys.argv:
         p = publish_once()
         print(json.dumps(p, ensure_ascii=False, indent=2))
     else:

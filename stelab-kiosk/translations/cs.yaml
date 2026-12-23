@@ -1,5 +1,11 @@
 ---
 configuration:
+  virtualization_device:
+    name: "Zařízení pro virtualizaci"
+    description: "Volitelné. Vyberte pouze /dev/kvm. Vybrané zařízení zpřístupníte procesům kiosku. Při běžném provozu ponechte prázdné."
+  agy_guest:
+    name: "Vlastní prostředí Agy"
+    description: "Vyžaduje místní prostředí připravené správcem a /dev/kvm. Při chybě se nespustí druhá instance Agy."
   remote_access:
     name: "Vzdálená plocha přes Home Assistant"
     description: "Zpřístupní stejnou obrazovku přes Otevřít webové rozhraní / STELAB Remote s přihlášením HA. Výchozí stav je vypnuto. Po změně restartujte doplněk. Cloudflare Access není potřeba."

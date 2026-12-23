@@ -6,7 +6,7 @@ COPY tty0_override.c /tmp/tty0_override.c
 RUN gcc -Wall -shared -fPIC -o /tmp/tty0_override.so /tmp/tty0_override.c -ldl
 
 FROM ${BUILD_FROM}
-ARG BUILD_VERSION=1.0.3
+ARG BUILD_VERSION=1.0.4-rc.1
 ENV ADDON_VERSION=${BUILD_VERSION} DISPLAY=:0 \
     S6_SERVICES_GRACETIME=25000 S6_KILL_GRACETIME=15000
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -31,7 +31,7 @@ COPY xorg.conf.default /etc/X11/xorg.conf.default
 COPY translations/ /translations/
 COPY browser_visibility.py taskbar_session.py timezone_config.py chatgpt_autostart.py chatgpt_install.py stelab_display_idle.py touch_inputs.py browser_profile.py startup_ports.py remote_access.py desktop_session.py kiosk_browser.py /
 COPY desktop/ /usr/share/stelab-desktop/
-COPY run.sh browser_ctl.py chromium_watchdog.py mouse_touch_inputs.py rest_server.py ai_agents_monitor.py gesture_commands.json /
+COPY run.sh browser_ctl.py chromium_watchdog.py mouse_touch_inputs.py rest_server.py ai_agents_monitor.py agy_status.py gesture_commands.json /
 COPY agy-autostart.sh /usr/local/bin/stelab-agy-autostart
 COPY s6-run.sh /etc/services.d/stelab/run
 COPY kiosk-ui.sh /usr/local/bin/kiosk-ui

@@ -84,6 +84,13 @@ cleanup() {
         kill -TERM "$AI_AGENTS_MONITOR_PID"
         wait "$AI_AGENTS_MONITOR_PID" || true
     fi
+    if [ -n "${AGY_GUEST_PID:-}" ] && kill -0 "$AGY_GUEST_PID" 2>/dev/null; then
+        su - stelab-ai -c 'exec /bin/bash "$HOME/.local/share/stelab-agy/run.sh" stop' || true
+        for _ in {1..20}; do
+            kill -0 "$AGY_GUEST_PID" 2>/dev/null || break
+            sleep 0.25
+        done
+    fi
     # Let Chromium flush Preferences and cookies while Xorg and session D-Bus live.
     if [ "${BROWSER_STARTED:-false}" = true ]; then
         python3 /browser_profile.py close --profile "$CHROMIUM_PROFILE_DIR" --port "$CHROMIUM_DEVTOOLS_PORT" || true
@@ -802,11 +809,22 @@ if [ "$DEBUG_MODE" != true ]; then
         ) &
     fi
 
+    AGY_GUEST="$(bashio::config 'agy_guest')"
+    if [ "$AGY_GUEST" = true ]; then
+        export STELAB_AGY_STATUS="/config/chatgpt/home/.local/share/stelab-agy/exchange/status.json"
+    fi
     python3 -u /ai_agents_monitor.py &
     AI_AGENTS_MONITOR_PID=$!
     bashio::log.info "Launching AI agents monitor (PID=$AI_AGENTS_MONITOR_PID)"
 
-    if [ -x /config/scripts/start-agy.sh ]; then
+    if [ "$AGY_GUEST" = true ]; then
+        if [ "$(bashio::config 'virtualization_device')" = /dev/kvm ] && [ -c /dev/kvm ] && id stelab-ai >/dev/null 2>&1; then
+            su - stelab-ai -c 'exec /bin/bash "$HOME/.local/share/stelab-agy/run.sh" start' &
+            AGY_GUEST_PID=$!
+        else
+            bashio::log.error "Guest requires /dev/kvm and a configured stelab-ai user"
+        fi
+    elif [ -x /config/scripts/start-agy.sh ]; then
         /usr/local/bin/stelab-agy-autostart /config/scripts/start-agy.sh &
         bashio::log.info "Launching Antigravity autostart (PID=$!)"
     fi
