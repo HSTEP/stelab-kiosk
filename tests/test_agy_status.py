@@ -47,7 +47,7 @@ class StatusTest(unittest.TestCase):
         self.assertFalse(config["options"]["agy_guest"])
         self.assertNotIn("/dev/kvm", config["devices"])
         self.assertNotIn("virtualization_device", config["options"])
-        self.assertEqual(config["schema"]["virtualization_device"], "device(subsystem=misc)?")
+        self.assertEqual(config["schema"]["virtualization_device"], "device?")
     def test_default_native(self):
         with patch.dict(os.environ,STELAB_AGY_STATUS=""), patch.object(monitor,'TOKEN_FILE',MagicMock()), patch.object(monitor.urllib.request,'urlopen'), patch.object(monitor,'read_antigravity',return_value=[self.row | dict(agent='Antigravity')]) as native, patch.object(monitor,'read_agy_limits',return_value=self.limits), patch.object(monitor,'read_codex',return_value=[]), patch.object(monitor,'read_codex_limits',return_value={}), patch.object(monitor,'read_handoff',return_value=dict(tasks=[],locks=[],questions=[])):
             self.assertEqual(monitor.publish_once()['attributes']['antigravity_state'],'waiting')

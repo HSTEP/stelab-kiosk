@@ -748,8 +748,9 @@ python3 -u /rest_server.py &
 
 #### Home Assistant Ingress: gateway accepts only the Supervisor TCP peer.
 # Ingress gets its own loopback-only VNC instance, independent of legacy VNC.
-INGRESS_PORT="$(bashio::addon.ingress_port)"
-if [[ "$INGRESS_PORT" =~ ^[0-9]+$ ]] && (( INGRESS_PORT >= 62000 && INGRESS_PORT <= 65500 )); then
+# Supervisor may return an error during startup. Keep the desktop running.
+INGRESS_PORT="$(bashio::app.ingress_port)" || INGRESS_PORT=""
+if [[ "$INGRESS_PORT" =~ ^[0-9]{5}$ ]] && (( INGRESS_PORT >= 62000 && INGRESS_PORT <= 65500 )); then
     REMOTE_ARGS=(--port "$INGRESS_PORT")
     if [ "$REMOTE_ACCESS" = true ]; then
         REMOTE_ARGS+=(--enabled)

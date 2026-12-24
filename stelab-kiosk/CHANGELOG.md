@@ -1,3 +1,8 @@
+# 1.0.4-rc.2
+
+- Fix a startup loop caused by an unsupported Supervisor device filter. Leave the optional device empty unless using /dev/kvm.
+- Keep the desktop and local agents running with remote access closed if Supervisor cannot return an ingress port.
+
 # 1.0.4-rc.1
 
 - Add optional hardware virtualization for locally provisioned Agy sessions. No extra device is requested by default.
