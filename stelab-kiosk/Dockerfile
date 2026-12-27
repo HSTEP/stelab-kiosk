@@ -6,10 +6,13 @@ COPY tty0_override.c /tmp/tty0_override.c
 RUN gcc -Wall -shared -fPIC -o /tmp/tty0_override.so /tmp/tty0_override.c -ldl
 
 FROM ${BUILD_FROM}
-ARG BUILD_VERSION=1.0.4-rc.2
+ARG BUILD_VERSION=1.0.4-rc.3
 ENV ADDON_VERSION=${BUILD_VERSION} DISPLAY=:0 \
     S6_SERVICES_GRACETIME=25000 S6_KILL_GRACETIME=15000
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
+    && apt-get -y --no-install-recommends --with-new-pkgs upgrade \
+    && apt-get install -y --no-install-recommends \
     bash jq curl ca-certificates openssh-client util-linux bsdextrautils procps iproute2 patch scrot \
     xserver-xorg-core xserver-xorg-input-libinput libinput-tools udev evtest libxss1 \
     libgl1-mesa-dri libegl-mesa0 libgles2 libgl1 libdrm2 mesa-utils \
@@ -21,7 +24,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-xlib python3-aiohttp python3-venv git bubblewrap x11vnc novnc \
     libnotify4 libcups2t64 libtss2-esys-3.0.2-0t64 libtss2-mu-4.0.1-0t64 \
     libtss2-tcti-device0t64 mesa-vulkan-drivers xdg-utils \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get check \
+    && apt list --upgradable > /tmp/remaining-upgrades \
+    && ! grep -E '^[^ ]+/' /tmp/remaining-upgrades \
+    && dpkg-query -W chromium openssl libc6 \
+    && rm -rf /var/lib/apt/lists/* /tmp/remaining-upgrades
 RUN useradd --uid 1000 --user-group --home-dir /config/chatgpt/home \
        --no-create-home --shell /bin/bash stelab-ai \
     && useradd --uid 1001 --user-group --home-dir /config/chromium-home \
