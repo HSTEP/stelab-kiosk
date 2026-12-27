@@ -1,3 +1,8 @@
+# 1.0.4-rc.3
+
+- Upgrade installed Debian packages from the configured stable and security repositories when building the image. Check dependency consistency and fail the build if upgrades remain.
+- Keep existing desktop, agent and device settings.
+
 # 1.0.4-rc.2
 
 - Fix a startup loop caused by an unsupported Supervisor device filter. Leave the optional device empty unless using /dev/kvm.
