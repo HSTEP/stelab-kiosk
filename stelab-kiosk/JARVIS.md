@@ -29,7 +29,7 @@ Overview returns at most three public messages per thread. Detail returns up to 
     Idempotency-Key: <fresh UUID>
     {"agent":"codex","message":"Summarize the current task."}
 
-Add thread_id for an existing recent thread. New and resumed turns request read-only sandbox and user review. Resuming can affect subsequent thread settings. A busy thread is rejected. Other examples use the same confirmation flow.
+Add thread_id for an existing recent thread. New and resumed Codex turns request read-only sandbox and user review. Resuming can affect subsequent thread settings. A busy thread is rejected. Other examples use the same confirmation flow.
 
     POST /v1/handoff
     {"message":"Review the latest test results."}
@@ -43,7 +43,7 @@ Add thread_id for an existing recent thread. New and resumed turns request read-
 2. Read back the target agent, thread and action. For approvals include exact command, cwd and reason. Require a second affirmative response from that caller. Consume once. Repeat the identical POST with the original Idempotency-Key and X-Confirmation set to confirm. A changed or expired action requires a new confirmation. The bridge cannot independently authenticate the voice or prove that this exchange occurred.
 3. On 202 poll GET /v1/jobs/{id}. queued means persisted, delivered means a turn started or a decision was sent to the owning socket, completed means a matching turn completed or a handoff append was synced. failed or unknown requires native verification. A timeout does not imply cancellation. Do not resubmit blindly. A repeated key with different content returns 409. Restart invalidates pending challenges.
 
-Only live requests owned by this connection for the exact pwd or whoami command form are eligible for a one-time decision within 40 seconds. No permanent grants. Other requests require native handling, and bridge turns may fail on them. Cross-client approvals, Agy send/new and individual restarts are unavailable. Never substitute keystrokes or handoff. Mac requires a local ~/.ssh/jarvis-mac.conf with a Host mac entry, pinned known host and identity. Null reachability says nothing about sleep. Host memory uses KiB. Kiosk cgroup counters include QEMU and are in bytes. QEMU RSS is not guest available memory. Missing data stays null.
+Only live requests owned by this connection for the exact pwd or whoami command form are eligible for a one-time decision within 40 seconds. No permanent grants. Other requests require native handling, and bridge turns may fail on them. Cross-client approvals and individual restarts are unavailable. Never substitute keystrokes or handoff. Mac requires a local ~/.ssh/jarvis-mac.conf with a Host mac entry, pinned known host and identity. Null reachability says nothing about sleep. Host memory uses KiB. Kiosk cgroup counters include QEMU and are in bytes. QEMU RSS is not guest available memory. Missing data stays null.
 
 ## Guest migration and rollback
 
@@ -52,3 +52,7 @@ Use scripts/prepare_guest_v2.py with the provisioned guest directory and a separ
 ## Removing broad access
 
 Migrate Jarvis integrations.py session index, rollout reads, guest status and both handoff operations to v1. Check all remaining add-on configuration dependencies. Replace any remaining file access with narrow APIs. Test without all_addon_configs, remove that mount and rotate the bearer. Until then a compromised MCP with write access to kiosk home can change scripts and data. A bearer does not protect against it. Audit is local, rotates at 1 MiB and retains one previous file. A missing pre-write blocks work. A disk failure after execution cannot undo an action.
+
+## Agy direct tasks (guest v3)
+Check capabilities immediately before use. Send agent agy to /v1/agents/send. Without thread_id this starts a fresh conversation. Only the recent guest threads can resume. A missing, busy or stale worker returns 503. Do not retry on uncertain delivery. Poll /v1/jobs/{id} on a later voice turn. Completed Agy jobs include an optional filtered summary of up to 450 characters in memory for up to 30 minutes. Never substitute a newer thread answer. Agy CLI runs in the guest with --sandbox and no automatic approval override. Shell slash commands are disabled. The host never receives agent credentials.
+Run python3 scripts/prepare_guest_v3.py GUEST_DIR STAGED_OUTPUT on the host. This requires a matching v2 image. Preserve the v2 launcher, stop only an idle VM, back up the offline private disk, install the staged image as ram-bridge-v3 and change the launcher initrd argument. Revert to v2 to disable direct tasks.

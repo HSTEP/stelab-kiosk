@@ -107,7 +107,35 @@ class API(AioHTTPTestCase):
                           ('kiosk/restart-agent',dict(agent='codex')),
                           ('agents/send',dict(agent='agy',message='hello'))]:
             r=await self.client.post('/v1/'+path,json=data,headers=self.auth)
-            self.assertEqual(r.status,409 if 'decide' in path else 501)
+            self.assertEqual(r.status,409 if 'decide' in path else 503 if path=='agents/send' else 501)
+
+    async def test_agy_send(self):
+        async def submit(message='Test'):
+            return await self.client.post('/v1/agents/send',headers=self.auth,
+                         json=dict(agent='agy',message=message))
+        marker=self.root/'agy-ready-v3.json'
+        boot='b'*32
+        h.atomic(marker,dict(idle=True,boot=boot,ts=time.time()-60))
+        self.assertEqual((await submit()).status,503)
+        h.atomic(marker,dict(idle=True,boot=boot,ts=time.time()))
+        self.assertEqual((await submit('/exit')).status,400)
+        r=await submit()
+        self.assertEqual(r.status,428)
+        self.auth['X-Confirmation']=(await r.json())['confirm']
+        self.assertEqual((await submit()).status,202)
+        await asyncio.sleep(.05)
+        req=json.loads((self.root/'agy-in-v3.json').read_text())
+        response=dict(boot=boot,nonce=req['nonce'],state='completed',thread_id=ID,summary='Test OK',ts=time.time())
+        h.atomic(self.root/'agy-out-v3.json',{**response,'nonce':'a'*32})
+        await asyncio.sleep(.54)
+        self.assertEqual(self.s.job(ID)[1],'queued')
+        h.atomic(self.root/'agy-out-v3.json',response)
+        await asyncio.sleep(.55)
+        self.assertEqual(self.s.job(ID)[1:],('completed',ID))
+        job=await (await self.client.get('/v1/jobs/'+ID,headers=self.auth)).json()
+        self.assertEqual((job['agent'],job['summary']),('agy','Test OK'))
+        self.assertEqual((await submit()).status,200)
+        self.assertFalse((self.root/'agy-in-v3.json').exists())
 
     async def test_send(self):
         async def send(data,update,approvals):

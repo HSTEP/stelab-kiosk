@@ -1,3 +1,9 @@
+# 1.0.4-rc.5
+
+- Jarvis Bridge now supports confirmed asynchronous Antigravity tasks in a new or recent conversation with the optional v3 guest worker. Existing guests keep working without direct sending.
+- Each result is bound to the task ID. A filtered preview is available in memory for up to 30 minutes. No guest credentials leave the VM.
+- The guest image stays local. See JARVIS.md for the v3 preparation and rollback procedure. No change to Codex or approvals.
+
 # 1.0.4-rc.4
 
 - Candidate only. Optional internal Jarvis API, guest public snapshots and completion metadata. See JARVIS.md for limits and migration.
