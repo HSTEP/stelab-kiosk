@@ -1,5 +1,11 @@
 ---
 configuration:
+  kiosk_bridge:
+    name: Jarvis Bridge
+    description: "Only on the internal hassio interface. Restart to rotate credentials."
+  kiosk_bridge_token:
+    name: Jarvis Bridge (Bearer)
+    description: "Base64url, 43–128"
   virtualization_device:
     name: "Virtualization device"
     description: "Optional. Select only /dev/kvm. The chosen device becomes accessible to kiosk processes. Leave empty for normal use."

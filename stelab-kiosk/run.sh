@@ -814,6 +814,10 @@ if [ "$DEBUG_MODE" != true ]; then
     if [ "$AGY_GUEST" = true ]; then
         export STELAB_AGY_STATUS="/config/chatgpt/home/.local/share/stelab-agy/exchange/status.json"
     fi
+    if [ "$(bashio::config 'kiosk_bridge')" = true ]; then
+        export STELAB_COMPLETIONS=1
+        python3 -I -c 'import sys; sys.path.insert(0,"/"); import jarvis_bridge; jarvis_bridge.main()' &
+    fi
     python3 -u /ai_agents_monitor.py &
     AI_AGENTS_MONITOR_PID=$!
     bashio::log.info "Launching AI agents monitor (PID=$AI_AGENTS_MONITOR_PID)"

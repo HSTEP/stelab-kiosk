@@ -1,7 +1,7 @@
 {
   "name": "STELAB Kiosk",
   "description": "Debian desktop kiosk for Raspberry Pi 5: Chromium, Openbox, terminal and file manager.",
-  "version": "1.0.4-rc.3",
+  "version": "1.0.4-rc.4",
   "slug": "stelab_kiosk",
   "arch": [
     "aarch64"
@@ -59,6 +59,8 @@
     "SYS_ADMIN"
   ],
   "options": {
+    "kiosk_bridge": false,
+    "kiosk_bridge_token": "",
     "agy_guest": false,
     "ha_url": "http://localhost:8123",
     "ha_dashboard": "",
@@ -111,6 +113,8 @@
   },
   "schema": {
     "virtualization_device": "device?",
+    "kiosk_bridge": "bool",
+    "kiosk_bridge_token": "password",
     "agy_guest": "bool",
     "ha_username": "str",
     "ha_password": "password",

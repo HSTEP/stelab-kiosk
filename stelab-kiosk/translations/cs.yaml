@@ -1,5 +1,11 @@
 ---
 configuration:
+  kiosk_bridge:
+    name: Jarvis Bridge
+    description: "Pouze na interním rozhraní hassio. Při výměně klíče restartujte doplněk."
+  kiosk_bridge_token:
+    name: Jarvis Bridge (Bearer)
+    description: "Base64url, 43–128"
   virtualization_device:
     name: "Zařízení pro virtualizaci"
     description: "Volitelné. Vyberte pouze /dev/kvm. Vybrané zařízení zpřístupníte procesům kiosku. Při běžném provozu ponechte prázdné."
