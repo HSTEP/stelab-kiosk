@@ -105,6 +105,66 @@ def valid(path, data):
                 and set(data)=={'decision'} and data['decision'] in ('approve','deny'))
 
 
+def agy_ready():
+    folder=bridge_history.EXCHANGE
+    try:
+        if folder.is_symlink():
+            return None
+        status=json.loads(bridge_history.bounded(folder/'agy-ready-v3.json',512))
+        if (status['idle'] is True and -2<=time.time()-status['ts']<=12 and
+                re.fullmatch('[a-f0-9]{32}',status['boot'])):
+            return status['boot']
+    except (OSError,ValueError,TypeError,KeyError):
+        pass
+    return None
+
+
+async def agy_send(data,update,boot):
+    folder=bridge_history.EXCHANGE
+    request=folder/'agy-in-v3.json'
+    response=folder/'agy-out-v3.json'
+    if not boot or boot!=agy_ready() or request.exists():
+        return 'failed', ''
+    nonce=secrets.token_hex(16)
+    tid=data.get('thread_id')
+    started=time.time()
+    bridge_history.atomic(request,dict(nonce=nonce,boot=boot,ts=started,
+                          message=data['message'],thread_id=tid))
+    delivered=False
+    try:
+        for i in range(500):
+            await asyncio.sleep(.5)
+            if i>=20:
+                request.unlink(missing_ok=True)
+            try:
+                reply=json.loads(bridge_history.bounded(response,8192))
+            except FileNotFoundError:
+                continue
+            if reply['nonce']!=nonce or reply['boot']!=boot:
+                continue
+            request.unlink(missing_ok=True)
+            if not started-2<=reply['ts']<=time.time()+2:
+                return 'unknown',''
+            state=reply['state']
+            if state in ('failed','unknown'):
+                return state,''
+            current=reply['thread_id']
+            if not UUID.fullmatch(current) or (tid and tid!=current):
+                return 'unknown',''
+            tid=current
+            if not delivered:
+                update('delivered',tid)
+                delivered=True
+            if state=='completed':
+                return 'completed',clean(reply['summary'],450)
+            if state!='delivered':
+                return 'unknown',''
+        return 'unknown',''
+    finally:
+        request.unlink(missing_ok=True)
+        response.unlink(missing_ok=True)
+
+
 class Bridge:
     def __init__(self, token, addr):
         self.auth = b'Bearer '+token.encode('ascii')
@@ -113,6 +173,7 @@ class Bridge:
         self.detail_lock = asyncio.Lock()
         self.calls = []
         self.pending = {}
+        self.agy_answers = {}
         self.tasks = set()
         STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
         dbfile=STATE/'jarvis-jobs.sqlite'
@@ -120,12 +181,13 @@ class Bridge:
             raise OSError()
         self.db = sqlite3.connect(dbfile,isolation_level=None,timeout=.25)
         self.db.execute('CREATE TABLE IF NOT EXISTS jobs(id PRIMARY KEY,digest,state,tid)')
+        self.db.execute('CREATE TABLE IF NOT EXISTS agy_jobs(id TEXT PRIMARY KEY)')
         self.db.execute("UPDATE jobs SET state='unknown' WHERE state IN ('queued','delivered')")
 
     def job(self, key):
         return self.db.execute('SELECT digest,state,tid FROM jobs WHERE id=?',(key,)).fetchone()
 
-    async def work(self, key, digest, path, data):
+    async def work(self, key, digest, path, data, boot=None):
         def update(state,tid=None):
             audit(key,digest,state)
             self.db.execute('UPDATE jobs SET state=?,tid=coalesce(?,tid) WHERE id=?',(state,tid,key))
@@ -133,6 +195,10 @@ class Bridge:
             if path=='/handoff':
                 handoff(data['message'])
                 result='completed'
+            elif data.get('agent')=='agy':
+                result,summary=await agy_send(data,update,boot)
+                if result=='completed':
+                    self.agy_answers[key]=(time.monotonic()+1800,summary)
             else:
                 result=await asyncio.wait_for(ops.send(data,update,self.approvals),300)
         except (asyncio.TimeoutError,asyncio.CancelledError):
@@ -158,12 +224,19 @@ class Bridge:
                 return fail(409,'conflict')
             return web.json_response(dict(id=key,state=previous[1]))
         decision=path.startswith('/agents/approvals/')
+        boot=None
         if decision:
             approval_id=path.split('/')[3]
             if not any(a['id']==approval_id for a in self.approvals.listing()):
                 return fail(409,'expired_or_unknown')
-        elif path not in ('/handoff','/agents/send') or data.get('agent')=='agy':
+        elif path not in ('/handoff','/agents/send'):
             return fail(501,'native_required')
+        elif data.get('agent')=='agy':
+            boot=agy_ready()
+            if not boot:
+                return fail(503,'agy_busy_or_offline')
+            if data['message'].lstrip().startswith('/'):
+                return fail(400,'slash_command')
         now=time.monotonic()
         self.pending={k:v for k,v in self.pending.items() if v[2]>now}
         challenge=req.headers.get('X-Confirmation')
@@ -176,7 +249,8 @@ class Bridge:
             return fail(409,'expired_or_changed')
         if self.tasks and not decision:
             return fail(409,'busy')
-        if data.get('thread_id') and not history('codex',data['thread_id']):
+        if data.get('thread_id') and not (any(r['thread_id']==data['thread_id'] for r in guest()[0])
+                                           if boot else history('codex',data['thread_id'])):
             return fail(404,'unknown_thread')
         audit(key,digest,'before')
         self.db.execute("INSERT INTO jobs VALUES(?,?,'queued',NULL)",(key,digest))
@@ -189,7 +263,9 @@ class Bridge:
             audit(key,digest,result)
             self.db.execute('UPDATE jobs SET state=? WHERE id=?',(result,key))
             return web.json_response(dict(id=key,state=result),status=200 if result=='delivered' else 409)
-        task=asyncio.create_task(self.work(key,digest,path,data))
+        if boot:
+            self.db.execute('INSERT INTO agy_jobs VALUES(?)',(key,))
+        task=asyncio.create_task(self.work(key,digest,path,data,boot))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
         return web.json_response(dict(id=key,state='queued'),status=202)
@@ -245,7 +321,8 @@ class Bridge:
             return web.json_response(dict(version=1))
         if path=='/capabilities':
             return web.json_response({a:dict(read=(HOME/'.codex/sessions').is_dir() if a=='codex' else guest()[2] is not None,
-                send=a=='codex' and ops.SOCK.exists(),new=a=='codex' and ops.SOCK.exists(),
+                send=ops.SOCK.exists() if a=='codex' else bool(agy_ready()),
+                new=ops.SOCK.exists() if a=='codex' else bool(agy_ready()),
                 approvals=False,owned_approvals=a=="codex",restart=False) for a in ('agy','codex')})
         if path=='/agents/approvals':
             return web.json_response(self.approvals.listing())
@@ -258,11 +335,18 @@ class Bridge:
         if path.startswith('/jobs/') and UUID.fullmatch(path[6:]):
             job=self.job(path[6:])
             if job:
-                return web.json_response(dict(id=path[6:],state=job[1],thread_id=job[2]))
+                info=dict(id=path[6:],state=job[1],thread_id=job[2])
+                if self.db.execute('SELECT 1 FROM agy_jobs WHERE id=?',(path[6:],)).fetchone():
+                    info['agent']='agy'
+                    cached=self.agy_answers.get(path[6:])
+                    if cached and cached[0]>time.monotonic() and job[1]=='completed':
+                        info['summary']=cached[1]
+                return web.json_response(info)
         return fail(404,'missing')
 
     async def handle(self,req):
         try:
+            self.agy_answers={k:v for k,v in self.agy_answers.items() if v[0]>time.monotonic()}
             response=await asyncio.wait_for(self.route(req),5)
         except (ValueError,TypeError,RecursionError):
             response=fail(400,'invalid')

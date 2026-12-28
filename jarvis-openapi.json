@@ -886,6 +886,8 @@
               "unknown"
             ]
           },
+          "agent": {"type": "string", "enum": ["agy"]},
+          "summary": {"type": "string", "maxLength": 450},
           "thread_id": {
             "type": [
               "string",
