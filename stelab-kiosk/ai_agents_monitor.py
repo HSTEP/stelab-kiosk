@@ -302,6 +302,45 @@ def trim_active(items: list[dict], keep_idle: int = 2) -> list[dict]:
     return active + idle[:keep_idle]
 
 
+_boot = time.time()
+_last = {}
+_pending = {}
+_seen = set()
+
+
+def completions(agent, rows):
+    queue = _pending.setdefault(agent, [])
+    for r in sorted(rows, key=lambda x:x['completed_at'] or ''):
+        ts = r['completed_at']
+        key = (agent,r['thread_id'],ts)
+        if not ts or key in _seen:
+            continue
+        epoch = datetime.fromisoformat(ts).timestamp()
+        if epoch > time.time()+1:
+            continue
+        _seen.add(key)
+        if epoch > _boot:
+            queue.append(r)
+        elif agent not in _last or ts > _last[agent]['completed_at']:
+            _last[agent] = r
+    if queue:
+        _last[agent] = queue.pop(0)
+    value = _last.get(agent,{})
+    return {'last_'+agent+'_'+k:value.get(k) for k in ('summary','thread_id','completed_at')}
+
+
+def completion_attributes():
+    from bridge_history import guest, history
+    result = {}
+    for agent in ('codex','agy'):
+        try:
+            rows = history('codex') if agent=='codex' else guest()[0]
+            result.update(completions(agent, rows))
+        except (OSError,ValueError,TypeError,OverflowError):
+            result.update(completions(agent, []))
+    return result
+
+
 def publish_once() -> dict:
     snapshot = os.getenv("STELAB_AGY_STATUS")
     available = True
@@ -340,6 +379,7 @@ def publish_once() -> dict:
     payload = {
         "state": state,
         "attributes": {
+            **(completion_attributes() if os.environ.get('STELAB_COMPLETIONS')=='1' else {}),
             "friendly_name": "STELAB AI Agenti",
             "icon": "mdi:robot-outline",
             "antigravity_state": agy_state,

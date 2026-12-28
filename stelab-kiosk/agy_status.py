@@ -24,7 +24,10 @@ def read_status(path):
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
             if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
                 return [], {}, False
-            data = json.loads(f.read(65537))
+            raw = f.read(65537)
+            if len(raw)>65536:
+                return [], {}, False
+            data = json.loads(raw)
         elapsed = time.time() - data['ts']
         if data['version'] != 1 or not -5 <= elapsed <= 60 or len(data['items']) > 8:
             return [], {}, False
@@ -42,7 +45,10 @@ def read_status(path):
                 v = data['limits'][key]
                 pct = float(v['remaining_percent'])
                 if 0 <= pct <= 100:
-                    limits[key] = dict(remaining_percent=pct, resets_at=str(v['resets_at'])[:20])
+                    reset = str(v['resets_at'])[:20]
+                    if any(c not in '0123456789 :.-TZ+' for c in reset):
+                        return [], {}, False
+                    limits[key] = dict(remaining_percent=pct, resets_at=reset)
         return rows, limits, True
     except (OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError):
         return [], {}, False

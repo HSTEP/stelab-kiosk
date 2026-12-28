@@ -1,3 +1,7 @@
+# 1.0.4-rc.4
+
+- Candidate only. Optional internal Jarvis API, guest public snapshots and completion metadata. See JARVIS.md for limits and migration.
+
 # 1.0.4-rc.3
 
 - Upgrade installed Debian packages from the configured stable and security repositories when building the image. Check dependency consistency and fail the build if upgrades remain.
