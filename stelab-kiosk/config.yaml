@@ -1,7 +1,7 @@
 {
   "name": "STELAB Kiosk",
   "description": "Debian desktop kiosk for Raspberry Pi 5: Chromium, Openbox, terminal and file manager.",
-  "version": "1.0.4-rc.4",
+  "version": "1.0.4-rc.5",
   "slug": "stelab_kiosk",
   "arch": [
     "aarch64"
